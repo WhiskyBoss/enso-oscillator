@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ENSO 充放電振盪器 ENSO Recharge Oscillator</title>
+<style>
+:root{--bg:#140f1e;--panel:#211836;--panel2:#2a2044;--ink:#f2ecfb;--mut:#bcaed6;--acc:#ff9e57;--acc2:#6ee7d8;--bad:#ff7a7a;--line:#44356b}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Segoe UI","Noto Sans TC",sans-serif;background:radial-gradient(1000px 520px at 85% -10%,#4a2a5e,var(--bg));color:var(--ink);line-height:1.55}
+header{padding:28px 18px 10px;max-width:1180px;margin:auto}h1{margin:0;font-size:clamp(26px,5vw,42px)}h1 span{color:var(--acc);font-size:.55em;display:block;font-weight:600}
+.sub{color:var(--mut);max-width:860px}.wrap{max-width:1180px;margin:auto;padding:14px 18px 30px;display:grid;gap:16px}
+.grid{display:grid;grid-template-columns:320px 1fr;gap:16px}@media(max-width:840px){.grid{grid-template-columns:1fr}}
+.card{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:16px;padding:16px;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+.card h2{margin:0 0 10px;font-size:18px}.card h3{margin:14px 0 6px;font-size:15px;color:var(--acc2)}
+label{display:block;font-size:14px;margin:12px 0 2px}label b{float:right;color:var(--acc);font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--acc)}input[type=number]{width:100%;padding:8px;border-radius:8px;background:#170f2b;color:var(--ink);border:1px solid var(--line)}
+button{background:#382a5e;color:var(--ink);border:1px solid #5a4694;border-radius:10px;padding:9px 12px;cursor:pointer;font-size:14px}button:hover{background:#463672}button.primary{background:var(--acc);color:#2a1400;border-color:var(--acc);font-weight:700}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}canvas{width:100%;height:auto;display:block;background:#170f2b;border:1px solid var(--line);border-radius:12px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}.kpi{background:#170f2b;border:1px solid var(--line);border-radius:12px;padding:10px}.kpi small{color:var(--mut);display:block}.kpi strong{font-size:19px;font-variant-numeric:tabular-nums}
+.note{color:var(--mut);font-size:13px}.eq{font-family:ui-monospace,Menlo,monospace;background:#170f2b;border:1px solid var(--line);border-radius:10px;padding:10px;font-size:13px;overflow-x:auto;white-space:pre}
+.tag{display:inline-block;padding:1px 8px;border-radius:99px;border:1px solid var(--acc);color:var(--acc);font-size:12px}
+#status{font-weight:700}.warm{color:var(--acc)}.cold{color:var(--acc2)}
+.legend span{display:inline-block;margin-right:14px;font-size:13px}.sw{display:inline-block;width:22px;height:4px;vertical-align:middle;margin-right:5px;border-radius:2px}
+footer{max-width:1180px;margin:auto;padding:0 18px 34px;color:var(--mut);font-size:13px}
+</style>
+</head>
+<body>
+<header>
+<h1>ENSO 充放電振盪器<span>ENSO Recharge Oscillator</span></h1>
+<p class="sub">聖嬰不是「天氣事件」，而是熱帶太平洋自己的一台振盪器：東太平洋海溫 T 上升時，赤道暖水體積 h 被「放電」排空；h 見底後海溫被迫反轉成反聖嬰，期間 h 又慢慢「充電」回來，醞釀下一次聖嬰。再加上隨機西風爆發的踢一腳，週期就變得不規則——正如真實 ENSO。<span class="tag">教學模型</span> <span class="tag">非預報</span></p>
+</header>
+<div class="wrap">
+<div class="grid">
+<section class="card" aria-label="控制">
+<h2>🎛️ 振盪器參數</h2>
+<label>Bjerknes 成長率 R（/月）<b id="rVal">0.03</b></label>
+<input id="R" type="range" min="-0.04" max="0.12" step="0.005" value="0.03">
+<label>耦合 γ：h → T（°C/月/單位 h）<b id="gVal">0.15</b></label>
+<input id="gamma" type="range" min="0.04" max="0.30" step="0.01" value="0.15">
+<label>放電率 α：T → h（/月）<b id="aVal">0.15</b></label>
+<input id="alpha" type="range" min="0.04" max="0.30" step="0.01" value="0.15">
+<label>h 阻尼 r（/月）<b id="rdVal">0.07</b></label>
+<input id="rdamp" type="range" min="0" max="0.16" step="0.005" value="0.07">
+<label>隨機風場噪聲 σ（西風爆發）<b id="sVal">0.14</b></label>
+<input id="sigma" type="range" min="0" max="0.8" step="0.01" value="0.14">
+<label>非線性飽和 ε（−εT³）<b id="eVal">0.010</b></label>
+<input id="eps" type="range" min="0" max="0.05" step="0.002" value="0.01">
+<label>模擬年數<b id="yVal">100 年</b></label>
+<input id="years" type="range" min="20" max="300" step="10" value="100">
+<label>隨機種子 seed</label>
+<input id="seed" type="number" value="42" step="1">
+<div class="btns">
+<button id="runBtn" class="primary">▶ 重新模擬</button>
+<button id="newSeedBtn">🎲 換種子</button>
+</div>
+<div class="btns">
+<button id="presetDamped">阻尼型（需噪聲維持）</button>
+<button id="presetSelf">自激型（極限環）</button>
+<button id="presetNoNoise">關閉噪聲</button>
+</div>
+<p id="status" class="warm">—</p>
+<p class="note">判讀：線性系統特徵值實部 (R−r)/2 &lt; 0 為阻尼振盪，沒有噪聲踢它就會停；&gt; 0 為自激，靠 −εT³ 飽和成極限環。真實 ENSO 介於兩者之間，學界仍在爭論——拉拉看 R 就能體會。</p>
+</section>
+<section class="card" aria-label="時間序列">
+<h2>🌡️ 海溫異常 T 與暖水體積 h（教學模型，非預報）</h2>
+<canvas id="tsCanvas" width="1100" height="440"></canvas>
+<p class="legend">
+<span><i class="sw" style="background:#ff9e57"></i>T 東太平洋海溫異常（°C，示意）</span>
+<span><i class="sw" style="background:#6ee7d8"></i>h 赤道暖水體積／溫躍層異常（正規化）</span>
+<span><i class="sw" style="background:#ff7a7a"></i>±0.5°C 事件門檻（示意）</span>
+</p>
+<div class="kpis">
+<div class="kpi"><small>線性週期（月）</small><strong id="kPeriod">—</strong></div>
+<div class="kpi"><small>特徵值實部（/月）</small><strong id="kEig">—</strong></div>
+<div class="kpi"><small>T 標準差（°C）</small><strong id="kStd">—</strong></div>
+<div class="kpi"><small>聖嬰事件數</small><strong id="kNino">—</strong></div>
+<div class="kpi"><small>反聖嬰事件數</small><strong id="kNina">—</strong></div>
+<div class="kpi"><small>平均事件間隔（年）</small><strong id="kGap">—</strong></div>
+<div class="kpi"><small>T 偏態 skewness</small><strong id="kSkew">—</strong></div>
+<div class="kpi"><small>h 領先 T 的相關（lag）</small><strong id="kLag">—</strong></div>
+</div>
+</section>
+</div>
+
+<div class="grid">
+<section class="card">
+<h2>🌀 相平面：T–h 充放電迴圈</h2>
+<canvas id="phaseCanvas" width="560" height="440"></canvas>
+<p class="note">軌跡順時針繞行：右上（h 高、T 上升）→ 右下（聖嬰高峰、h 放電）→ 左下（反聖嬰、h 充電）→ 左上。h 總是領先 T 約四分之一週期——這就是為什麼暖水體積被當作 ENSO 的前兆指標（概念示意）。</p>
+</section>
+<section class="card">
+<h2>📐 模型方程式（Jin 1997 充放電振盪器型）</h2>
+<div class="eq">dT/dt = R·T + γ·h − ε·T³ + ξ(t)   海溫異常 T（°C）
+dh/dt = −α·T − r·h               暖水體積 h（正規化）
+ξ：Ornstein–Uhlenbeck 隨機風場
+    dξ = −ξ/τ·dt + σ·√(2/τ)·dW，τ = 1.5 月</div>
+<p class="note">積分：確定性部分 RK4、噪聲 Euler–Maruyama，dt = 0.05 月；隨機數為可重現的種子 RNG（mulberry32 + Box–Muller），同種子同結果。事件定義（示意）：T 平滑後峰值 &gt; +0.5°C 為聖嬰、谷值 &lt; −0.5°C 為反聖嬰，相鄰同類事件至少間隔 12 個月。</p>
+<h3>試試看</h3>
+<ul class="note" style="font-size:14px;color:var(--ink)">
+<li>「關閉噪聲」＋阻尼型：振盪衰減到零——沒有風場踢它，ENSO 就停了。</li>
+<li>「自激型」＋關噪聲：規則的極限環，週期由 √(γα) 主導；加回噪聲，間隔立刻變得不規則。</li>
+<li>加大 σ：事件更頻繁、振幅分布變寬；注意偏態——非線性 −εT³ 讓強聖嬰被壓制（真實 ENSO 偏態方向相反，屬本教學模型的簡化，頁面已標示）。</li>
+<li>換種子：同一組參數、不同「歷史」，事件序列完全不同——這是混沌／隨機系統的本質，也是 ENSO 預報困難的原因之一（概念示意）。</li>
+</ul>
+<p class="note">⚠️ 教學模型，非預報：兩變量、參數為示意值、無季節鎖相、無空間結構與大氣耦合細節。輸出不可用於任何真實 ENSO 預測或決策。</p>
+</section>
+</div>
+</div>
+<footer>
+<p><strong>免責聲明：</strong>本網站為非營利教育用途之教學模型（非預報），所有參數、事件門檻與輸出皆為示意，不代表真實 ENSO 的觀測或預測，亦不構成任何氣候、農業、保險或政策建議。模型形式源自 Jin (1997) 充放電振盪器概念的簡化改寫。</p>
+</footer>
+<script>
+(function(){
+"use strict";
+var DEFAULTS={R:0.03,gamma:0.15,alpha:0.15,r:0.07,sigma:0.14,eps:0.01,tau:1.5};
+var state={params:Object.assign({},DEFAULTS),years:100,seed:42,result:null,stats:null};
+
+function mulberry32(seed){
+  var a=seed>>>0;
+  return function(){
+    a|=0;a=a+0x6D2B79F5|0;
+    var t=Math.imul(a^a>>>15,1|a);
+    t=t+Math.imul(t^t>>>7,61|t)^t;
+    return ((t^t>>>14)>>>0)/4294967296;
+  };
+}
+function gaussian(rng){
+  var u=0,v=0;
+  while(u===0)u=rng();
+  while(v===0)v=rng();
+  return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v);
+}
+function deriv(T,h,xi,p){
+  return {dT:p.R*T+p.gamma*h-p.eps*T*T*T+xi, dh:-p.alpha*T-p.r*h};
+}
+// Linear part eigenvalues of [[R,gamma],[-alpha,-r]]
+function linearModes(p){
+  var tr=p.R-p.r, det=-p.R*p.r+p.gamma*p.alpha;
+  var disc=tr*tr-4*det;
+  var re=tr/2, im=disc<0?Math.sqrt(-disc)/2:0;
+  return {trace:tr,det:det,re:re,im:im,oscillatory:disc<0,
+          periodMonths:im>0?2*Math.PI/im:Infinity,
+          growthPerMonth:re,selfExcited:re>0&&disc<0};
+}
+function simulate(opts){
+  opts=opts||{};
+  var p=Object.assign({},DEFAULTS,opts.params||{});
+  var years=opts.years!=null?opts.years:100;
+  var seed=opts.seed!=null?opts.seed:42;
+  var dt=opts.dt||0.05; // months
+  var rng=mulberry32(seed);
+  var T=opts.T0!=null?opts.T0:0.6, h=opts.h0!=null?opts.h0:0.4, xi=0;
+  var months=Math.round(years*12), stepsPerMonth=Math.round(1/dt);
+  var series=[{month:0,T:T,h:h,xi:xi}];
+  var ouDecay=Math.exp(-dt/p.tau);
+  var ouSd=p.sigma*Math.sqrt(Math.max(0,1-ouDecay*ouDecay));
+  for(var m=1;m<=months;m++){
+    for(var s=0;s<stepsPerMonth;s++){
+      // OU wind noise (exact update)
+      xi=xi*ouDecay+ouSd*gaussian(rng);
+      // RK4 on deterministic part with xi frozen over the step
+      var k1=deriv(T,h,xi,p);
+      var k2=deriv(T+k1.dT*dt/2,h+k1.dh*dt/2,xi,p);
+      var k3=deriv(T+k2.dT*dt/2,h+k2.dh*dt/2,xi,p);
+      var k4=deriv(T+k3.dT*dt,h+k3.dh*dt,xi,p);
+      T+=dt*(k1.dT+2*k2.dT+2*k3.dT+k4.dT)/6;
+      h+=dt*(k1.dh+2*k2.dh+2*k3.dh+k4.dh)/6;
+      if(T>8)T=8; if(T<-8)T=-8;
+    }
+    series.push({month:m,T:T,h:h,xi:xi});
+  }
+  return {series:series,params:p,years:years,seed:seed};
+}
+function smooth(values,win){
+  var out=[],half=Math.floor(win/2);
+  for(var i=0;i<values.length;i++){
+    var sum=0,n=0;
+    for(var j=Math.max(0,i-half);j<=Math.min(values.length-1,i+half);j++){sum+=values[j];n++;}
+    out.push(sum/n);
+  }
+  return out;
+}
+function findEvents(series,threshold){
+  threshold=threshold==null?0.5:threshold;
+  var Ts=smooth(series.map(function(d){return d.T;}),5);
+  var nino=[],nina=[];
+  for(var i=1;i<Ts.length-1;i++){
+    if(Ts[i]>threshold&&Ts[i]>=Ts[i-1]&&Ts[i]>=Ts[i+1]){
+      if(!nino.length||i-nino[nino.length-1].month>=12)nino.push({month:i,T:Ts[i]});
+      else if(Ts[i]>nino[nino.length-1].T)nino[nino.length-1]={month:i,T:Ts[i]};
+    }
+    if(Ts[i]<-threshold&&Ts[i]<=Ts[i-1]&&Ts[i]<=Ts[i+1]){
+      if(!nina.length||i-nina[nina.length-1].month>=12)nina.push({month:i,T:Ts[i]});
+      else if(Ts[i]<nina[nina.length-1].T)nina[nina.length-1]={month:i,T:Ts[i]};
+    }
+  }
+  return {nino:nino,nina:nina,smoothed:Ts};
+}
+function mean(a){return a.reduce(function(s,x){return s+x;},0)/Math.max(1,a.length);}
+function std(a){var m=mean(a);return Math.sqrt(mean(a.map(function(x){return (x-m)*(x-m);}))) ;}
+function skewness(a){
+  var m=mean(a),s=std(a);if(s===0)return 0;
+  return mean(a.map(function(x){return Math.pow((x-m)/s,3);}));
+}
+function lagCorrelation(series,maxLag){
+  maxLag=maxLag||24;
+  var T=series.map(function(d){return d.T;}),h=series.map(function(d){return d.h;});
+  var best={lag:0,corr:-2};
+  for(var lag=0;lag<=maxLag;lag++){
+    var xs=[],ys=[];
+    for(var i=0;i+lag<T.length;i++){xs.push(h[i]);ys.push(T[i+lag]);}
+    var mx=mean(xs),my=mean(ys),num=0,dx=0,dy=0;
+    for(var j=0;j<xs.length;j++){num+=(xs[j]-mx)*(ys[j]-my);dx+=(xs[j]-mx)*(xs[j]-mx);dy+=(ys[j]-my)*(ys[j]-my);}
+    var corr=(dx>0&&dy>0)?num/Math.sqrt(dx*dy):0;
+    if(corr>best.corr)best={lag:lag,corr:corr};
+  }
+  return best;
+}
+function eventStats(series){
+  var ev=findEvents(series,0.5);
+  var Ts=series.map(function(d){return d.T;});
+  function gaps(list){
+    if(list.length<2)return NaN;
+    var g=[];for(var i=1;i<list.length;i++)g.push((list[i].month-list[i-1].month)/12);
+    return mean(g);
+  }
+  return {ninoCount:ev.nino.length,ninaCount:ev.nina.length,
+          nino:ev.nino,nina:ev.nina,
+          meanGapYears:gaps(ev.nino),meanNinaGapYears:gaps(ev.nina),
+          stdT:std(Ts),meanT:mean(Ts),skewness:skewness(Ts),
+          maxT:Math.max.apply(null,Ts),minT:Math.min.apply(null,Ts),
+          lag:lagCorrelation(series,24)};
+}
+
+/* ---------- UI ---------- */
+function $(id){return document.getElementById(id);}
+function ctxOf(id){var c=$(id);if(!c||!c.getContext)return null;try{return c.getContext("2d");}catch(e){return null;}}
+var els={};
+["R","gamma","alpha","rdamp","sigma","eps","years","seed","rVal","gVal","aVal","rdVal","sVal","eVal","yVal",
+ "runBtn","newSeedBtn","presetDamped","presetSelf","presetNoNoise","status",
+ "kPeriod","kEig","kStd","kNino","kNina","kGap","kSkew","kLag"].forEach(function(id){els[id]=$(id);});
+
+function drawTS(){
+  var c=$("tsCanvas"),g=ctxOf("tsCanvas");if(!g||!state.result)return;
+  var W=c.width,H=c.height,padL=52,padB=36,padT=16,padR=14;
+  g.clearRect(0,0,W,H);
+  var s=state.result.series,months=s[s.length-1].month;
+  var yMax=3.2;
+  function px(m){return padL+(W-padL-padR)*m/months;}
+  function py(v){return padT+(H-padT-padB)*(yMax-v)/(2*yMax);}
+  // warm/cold shading bands
+  g.fillStyle="rgba(255,122,80,.10)";g.fillRect(padL,py(yMax),W-padL-padR,py(0.5)-py(yMax));
+  g.fillStyle="rgba(110,180,255,.10)";g.fillRect(padL,py(-0.5),W-padL-padR,py(-yMax)-py(-0.5));
+  g.strokeStyle="#5a4694";g.beginPath();g.moveTo(padL,padT);g.lineTo(padL,H-padB);g.lineTo(W-padR,H-padB);g.stroke();
+  g.fillStyle="#bcaed6";g.font="12px system-ui";g.textAlign="center";
+  var stepY=months>1800?25:(months>900?10:5);
+  for(var yr=0;yr*12<=months;yr+=stepY)g.fillText(yr+" 年",px(yr*12),H-12);
+  g.textAlign="right";
+  [-3,-2,-1,0,1,2,3].forEach(function(v){g.fillText(v+"°",padL-6,py(v)+4);});
+  // thresholds
+  g.strokeStyle="rgba(255,122,122,.7)";g.setLineDash([5,4]);
+  [0.5,-0.5].forEach(function(v){g.beginPath();g.moveTo(padL,py(v));g.lineTo(W-padR,py(v));g.stroke();});
+  g.setLineDash([]);
+  g.strokeStyle="#44356b";g.beginPath();g.moveTo(padL,py(0));g.lineTo(W-padR,py(0));g.stroke();
+  function plot(key,col,scale){
+    g.strokeStyle=col;g.lineWidth=1.8;g.beginPath();
+    s.forEach(function(d,i){var X=px(d.month),Y=py(Math.max(-yMax,Math.min(yMax,d[key]*scale)));
+      if(i===0)g.moveTo(X,Y);else g.lineTo(X,Y);});
+    g.stroke();g.lineWidth=1;
+  }
+  plot("h","rgba(110,231,216,.85)",1.6);
+  plot("T","#ff9e57",1);
+  // event markers
+  if(state.stats){
+    g.fillStyle="#ff9e57";
+    state.stats.nino.forEach(function(e){g.beginPath();g.arc(px(e.month),py(Math.min(yMax,e.T)),4,0,7);g.fill();});
+    g.fillStyle="#6ee7d8";
+    state.stats.nina.forEach(function(e){g.beginPath();g.arc(px(e.month),py(Math.max(-yMax,e.T)),4,0,7);g.fill();});
+  }
+}
+function drawPhase(){
+  var c=$("phaseCanvas"),g=ctxOf("phaseCanvas");if(!g||!state.result)return;
+  var W=c.width,H=c.height,pad=48;g.clearRect(0,0,W,H);
+  var xMax=3.2,yMax=2.2;
+  function px(T){return pad+(W-pad-16)*(T+xMax)/(2*xMax);}
+  function py(h){return 14+(H-pad-28)*(yMax-h)/(2*yMax);}
+  g.strokeStyle="#5a4694";g.beginPath();
+  g.moveTo(pad,py(0));g.lineTo(W-12,py(0));g.moveTo(px(0),12);g.lineTo(px(0),H-pad);g.stroke();
+  g.fillStyle="#bcaed6";g.font="12px system-ui";g.textAlign="center";
+  g.fillText("T 海溫異常（°C）→",W/2,H-8);
+  g.save();g.translate(15,H/2);g.rotate(-Math.PI/2);g.fillText("h 暖水體積 →",0,0);g.restore();
+  g.fillStyle="#ff9e57";g.textAlign="left";g.fillText("聖嬰發展",px(0.6),py(1.55));
+  g.fillStyle="#6ee7d8";g.fillText("反聖嬰發展",px(-2.9),py(-1.35));
+  var s=state.result.series;
+  g.strokeStyle="rgba(255,158,87,.75)";g.lineWidth=1.4;g.beginPath();
+  s.forEach(function(d,i){var X=px(Math.max(-xMax,Math.min(xMax,d.T))),
+    Y=py(Math.max(-yMax,Math.min(yMax,d.h)));
+    if(i===0)g.moveTo(X,Y);else g.lineTo(X,Y);});
+  g.stroke();g.lineWidth=1;
+  var last=s[s.length-1];
+  g.fillStyle="#fff";g.beginPath();g.arc(px(last.T),py(Math.max(-yMax,Math.min(yMax,last.h))),5,0,7);g.fill();
+}
+function refresh(runSim){
+  if(runSim||!state.result){
+    state.result=simulate({params:state.params,years:state.years,seed:state.seed});
+    state.stats=eventStats(state.result.series);
+  }
+  var p=state.params,modes=linearModes(p),st=state.stats;
+  els.rVal.textContent=p.R.toFixed(3);els.gVal.textContent=p.gamma.toFixed(2);
+  els.aVal.textContent=p.alpha.toFixed(2);els.rdVal.textContent=p.r.toFixed(3);
+  els.sVal.textContent=p.sigma.toFixed(2);els.eVal.textContent=p.eps.toFixed(3);
+  els.yVal.textContent=state.years+" 年";
+  els.kPeriod.textContent=isFinite(modes.periodMonths)?modes.periodMonths.toFixed(1):"非振盪";
+  els.kEig.textContent=(modes.re>=0?"+":"")+modes.re.toFixed(3);
+  els.kStd.textContent=st.stdT.toFixed(2);
+  els.kNino.textContent=st.ninoCount;els.kNina.textContent=st.ninaCount;
+  els.kGap.textContent=isNaN(st.meanGapYears)?"—":st.meanGapYears.toFixed(1);
+  els.kSkew.textContent=st.skewness.toFixed(2);
+  els.kLag.textContent=st.lag.lag+" 月 (r="+st.lag.corr.toFixed(2)+")";
+  els.status.textContent=modes.selfExcited?
+    "自激型：無噪聲也會振盪（極限環），噪聲只擾亂節奏":
+    "阻尼型：靠隨機風場噪聲維持振盪，關噪聲即衰減";
+  els.status.className=modes.selfExcited?"warm":"cold";
+  drawTS();drawPhase();
+}
+function bindSlider(id,key,scale){
+  els[id].addEventListener("input",function(){
+    state.params[key]=parseFloat(els[id].value)*(scale||1);refresh(true);});
+}
+if(els.R){
+  bindSlider("R","R");bindSlider("gamma","gamma");bindSlider("alpha","alpha");
+  bindSlider("rdamp","r");bindSlider("sigma","sigma");bindSlider("eps","eps");
+  els.years.addEventListener("input",function(){state.years=parseInt(els.years.value,10);refresh(true);});
+  els.seed.addEventListener("change",function(){state.seed=parseInt(els.seed.value,10)||0;refresh(true);});
+  els.runBtn.addEventListener("click",function(){refresh(true);});
+  els.newSeedBtn.addEventListener("click",function(){
+    state.seed=Math.floor(Math.random()*100000);els.seed.value=state.seed;refresh(true);});
+  function setParams(p){
+    Object.assign(state.params,p);
+    els.R.value=state.params.R;els.gamma.value=state.params.gamma;
+    els.alpha.value=state.params.alpha;els.rdamp.value=state.params.r;
+    els.sigma.value=state.params.sigma;els.eps.value=state.params.eps;
+    refresh(true);
+  }
+  els.presetDamped.addEventListener("click",function(){setParams({R:0.03,r:0.07,sigma:0.14});});
+  els.presetSelf.addEventListener("click",function(){setParams({R:0.10,r:0.04,sigma:0.14,eps:0.02});});
+  els.presetNoNoise.addEventListener("click",function(){setParams({sigma:0});});
+  refresh(true);
+}
+window.__app={state:state,DEFAULTS:DEFAULTS,mulberry32:mulberry32,gaussian:gaussian,
+  deriv:deriv,linearModes:linearModes,simulate:simulate,smooth:smooth,
+  findEvents:findEvents,eventStats:eventStats,lagCorrelation:lagCorrelation,
+  skewness:skewness,refresh:refresh};
+})();
+</script>
+</body>
+</html>
